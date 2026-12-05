@@ -32,10 +32,13 @@ from crate_builder.community_client import (
     publish_crate,
 )
 from crate_builder.duplicates import find_duplicates
-from crate_builder.input_parser import parse_input_text
+from crate_builder.input_parser import InputTrack, parse_input_text
 from crate_builder.library import apply_serato_metadata, scan_library
 from crate_builder.link_fetcher import LinkFetchError, fetch_tracklist_text, is_shared_link
 from crate_builder.matcher import DEFAULT_THRESHOLD, match_tracks, normalize
+from crate_builder import spotify_send_store
+from crate_builder.master_crate import MasterCrateError, parse_master_crate, playlist_title, split_parts
+from crate_builder.playlist_senders import RateLimited, SendError, SoundiizSender
 from crate_builder.metadata_editor import (
     MetadataError,
     list_backups,
@@ -231,6 +234,11 @@ def rekordbox_page():
 @app.route("/myevents")
 def myevents_page():
     return render_template("myevents.html")
+
+
+@app.route("/spotify")
+def spotify_page():
+    return render_template("spotify.html", default_library_dir=serato_paths.guess_music_dir())
 
 
 @app.route("/guide")
@@ -1084,6 +1092,194 @@ def api_myevents_refresh():
     except ShowfilePendingError as exc:
         return jsonify(error=str(exc)), 502
     return jsonify(events=events)
+
+
+# --- Send to Spotify ---------------------------------------------------------
+# Master Crate DJ Tags -> Spotify playlists, via an import link from the
+# playlist sender (Soundiiz today; see playlist_senders.py for swapping in the
+# Spotify Web API). A loaded Master Crate is kept in memory under a token so
+# "Generate all" doesn't re-fetch a Google Sheet 22 times.
+
+_PLAYLIST_SENDER = SoundiizSender()
+_MASTER_CRATES: dict[str, dict] = {}
+_MASTER_CRATES_KEEP = 3
+
+
+def _owned_keys(crate, library_dir: str) -> set[str]:
+    """Track keys (lead artist + title) that match a track in your library."""
+    unique = {}
+    for group in crate.tags.values():
+        for t in group.tracks:
+            unique.setdefault(t.key, t)
+    library_tracks = _get_library(library_dir)
+    inputs = [InputTrack(artist=t.artist, title=t.title, raw=key) for key, t in unique.items()]
+    return {r.input.raw for r in match_tracks(inputs, library_tracks) if r.matched}
+
+
+def _tag_tracks(entry: dict, tag: str, mode: str = "all"):
+    group = entry["crate"].tags[tag]
+    tracks = [t for t in group.tracks if t.key not in entry["owned"]]
+    if mode == "new":
+        already = spotify_send_store.sent_keys(tag)
+        tracks = [t for t in tracks if t.key not in already]
+    return tracks
+
+
+def _public_send(send: dict) -> dict:
+    return {k: v for k, v in send.items() if k != "track_keys"}
+
+
+def _tag_json(entry: dict, tag: str, history: dict) -> dict:
+    group = entry["crate"].tags[tag]
+    tracks = _tag_tracks(entry, tag)
+    sends = history["tags"].get(tag, [])
+    already = {k for send in sends for k in send.get("track_keys", [])}
+    return {
+        "tag": tag,
+        "playlist_title": playlist_title(tag),
+        "count": len(tracks),
+        "raw_count": group.raw_count,
+        "owned_count": len(group.tracks) - len(tracks),
+        "parts": len(split_parts(tracks)),
+        "new_count": sum(1 for t in tracks if t.key not in already) if sends else None,
+        "sends": [_public_send(s) for s in sends],
+    }
+
+
+@app.route("/api/spotify/history", methods=["GET"])
+def api_spotify_history():
+    data = spotify_send_store.get_all()
+    return jsonify(
+        source=data.get("source", ""),
+        last_response=data.get("last_response"),
+        tags={tag: [_public_send(s) for s in sends] for tag, sends in data["tags"].items()},
+        wait_seconds=_PLAYLIST_SENDER.wait_seconds(),
+        sender=_PLAYLIST_SENDER.name,
+    )
+
+
+@app.route("/api/spotify/load", methods=["POST"])
+def api_spotify_load():
+    data = request.get_json(force=True)
+    input_text = (data.get("input_text") or "").strip()
+    skip_owned = bool(data.get("skip_owned"))
+    library_dir = (data.get("library_dir") or "").strip()
+    if not input_text:
+        return jsonify(error="Paste your Master Crate CSV or a public Google Sheet link first"), 400
+
+    if is_shared_link(input_text) and "\n" not in input_text:
+        try:
+            csv_text = fetch_tracklist_text(input_text)
+        except LinkFetchError as exc:
+            return jsonify(error=str(exc)), 400
+        spotify_send_store.set_value("source", input_text)
+    else:
+        csv_text = input_text
+
+    try:
+        crate = parse_master_crate(csv_text)
+    except MasterCrateError as exc:
+        return jsonify(error=str(exc)), 400
+
+    owned: set[str] = set()
+    if skip_owned:
+        if not library_dir:
+            return jsonify(error="Set your music library folder to skip tracks you own"), 400
+        try:
+            owned = _owned_keys(crate, library_dir)
+        except NotADirectoryError as exc:
+            return jsonify(error=str(exc)), 400
+
+    token = secrets.token_urlsafe(8)
+    _MASTER_CRATES[token] = {"crate": crate, "owned": owned}
+    for old in list(_MASTER_CRATES)[:-_MASTER_CRATES_KEEP]:
+        del _MASTER_CRATES[old]
+
+    history = spotify_send_store.get_all()
+    return jsonify(
+        token=token,
+        total_rows=crate.total_rows,
+        skipped_rows=crate.skipped_rows,
+        owned_skipped=skip_owned,
+        tags=[_tag_json(_MASTER_CRATES[token], tag, history) for tag in sorted(crate.tags, key=str.lower)],
+        wait_seconds=_PLAYLIST_SENDER.wait_seconds(),
+    )
+
+
+@app.route("/api/spotify/throttle", methods=["GET"])
+def api_spotify_throttle():
+    return jsonify(wait_seconds=_PLAYLIST_SENDER.wait_seconds())
+
+
+@app.route("/api/spotify/send", methods=["POST"])
+def api_spotify_send():
+    data = request.get_json(force=True)
+    entry = _MASTER_CRATES.get(data.get("token", ""))
+    tag = data.get("tag", "")
+    mode = data.get("mode", "all")
+    if entry is None:
+        return jsonify(error="Load your Master Crate again (Crate Builder was restarted)"), 400
+    if tag not in entry["crate"].tags:
+        return jsonify(error=f"No DJ Tag named {tag!r} in this Master Crate"), 400
+    if mode not in ("all", "new"):
+        return jsonify(error="mode must be 'all' or 'new'"), 400
+
+    tracks = _tag_tracks(entry, tag, mode)
+    if not tracks:
+        message = "No tracks added since the last send" if mode == "new" else "No tracks to send for this tag"
+        return jsonify(error=message), 400
+
+    chunks = split_parts(tracks)
+    if mode == "new":
+        first = spotify_send_store.parts_sent(tag) + 1
+        titles = [playlist_title(tag, first + i) for i in range(len(chunks))]
+    elif len(chunks) == 1:
+        titles = [playlist_title(tag)]
+    else:
+        titles = [playlist_title(tag, i + 1) for i in range(len(chunks))]
+
+    parts, sent_keys, error, status, retry_after = [], [], None, 200, None
+    for title, chunk in zip(titles, chunks):
+        try:
+            result = _PLAYLIST_SENDER.send(title, chunk)
+        except RateLimited as exc:
+            error, status, retry_after = str(exc), 429, exc.retry_after
+            break
+        except SendError as exc:
+            error, status = str(exc), 502
+            break
+        parts.append(
+            {"title": title, "url": result.url, "track_count": len(chunk), "expires_at": result.expires_at}
+        )
+        sent_keys.extend(t.key for t in chunk)
+
+    last_raw = getattr(_PLAYLIST_SENDER, "last_raw", None)
+    if last_raw:
+        # The newest raw response, success or not, for the page's debug panel.
+        spotify_send_store.set_value("last_response", last_raw)
+
+    send = None
+    if parts:
+        # A part that went out is recorded even if a later part failed.
+        send = spotify_send_store.record_send(tag, mode, parts, sent_keys, _PLAYLIST_SENDER.name)
+
+    body = {
+        "tag": _tag_json(entry, tag, spotify_send_store.get_all()),
+        "send": _public_send(send) if send else None,
+    }
+    if error:
+        body.update(error=error, retry_after=retry_after)
+        return jsonify(body), status
+    return jsonify(body)
+
+
+@app.route("/api/spotify/forget", methods=["POST"])
+def api_spotify_forget():
+    tag = (request.get_json(force=True).get("tag") or "").strip()
+    if not tag:
+        return jsonify(error="tag is required"), 400
+    spotify_send_store.forget_tag(tag)
+    return jsonify(ok=True)
 
 
 if __name__ == "__main__":

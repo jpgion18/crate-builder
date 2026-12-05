@@ -196,6 +196,47 @@ python -m crate_builder.seratobox "My Crate" --dry-run
 python -m crate_builder.seratobox "My Crate" -o ~/Desktop/rekordbox.xml
 ```
 
+## Spotify tab (Send to Spotify)
+
+Turns each **DJ Tag** in your Master Crate sheet into a private Spotify
+playlist named `DJ - <tag>`, to stream in Serato. Paste the Master Crate CSV,
+choose the exported file, or paste a public Google Sheet link (only the
+Artist, Track and DJ Tags columns are used), then click **Generate link** on
+one tag or **Generate all**.
+
+Each click posts the tag's tracklist to Soundiiz's free public import
+endpoint (`POST https://soundiiz.com/go/import-playlist`, no key, no login)
+from the local Flask server, never the browser, and shows the import link it
+returns. Open it, review the matches, and save to Spotify. Links last 24
+hours.
+
+- **Cleaning for better matches** (`crate_builder/master_crate.py`): the
+  title is the Track column only, with a leading BPM prefix like `(070-117)`
+  removed. Remix-Version (DJ edit labels) is left out. The artist is the
+  lead artist only (split on ft/feat/featuring/&/vs/x/and and commas, but
+  never before "the", and a short list of acts like "Earth, Wind & Fire"
+  are kept whole). Rows that collapse to the same lead artist + title within
+  a tag are sent once. Rows missing an artist, track or tag are skipped.
+- **Limits** (`crate_builder/playlist_senders.py`): 1 to 200 tracks per
+  playlist, so bigger tags go out as `(part N)`. Soundiiz allows 10 requests
+  a minute per IP; a process-wide sliding-window limiter enforces that on
+  the server, and **Generate all** waits for a free slot (showing a
+  countdown) and retries once after a 429. One tag's failure doesn't stop
+  the batch.
+- **History** (`~/.crate_builder/spotify_sends.json`): each tag's links,
+  timestamps and sent tracks. Links past 24 hours are flagged, and **Send N
+  new** sends only tracks added to the tag since its last send, as the next
+  part. Every raw Soundiiz response is appended to
+  `~/.crate_builder/soundiiz_responses.log`, and the newest one is shown on
+  the page, since Soundiiz doesn't document the response shape.
+- **Skip tracks I already own** (optional): matches the tags against your
+  scanned music library and leaves out what you have.
+- **Later: Spotify Web API.** The page and routes only use the
+  `PlaylistSender` interface, so a sender that calls `POST /me/playlists`,
+  searches each track, and calls `POST /playlists/{id}/items` can replace
+  Soundiiz without touching the rest. Spotify's development mode needs the
+  app owner on Premium and caps search at 10 results per request.
+
 ## Desktop app (recommended for most users)
 
 Most people don't need to touch Python or a terminal at all: download the

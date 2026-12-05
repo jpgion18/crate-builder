@@ -452,3 +452,15 @@ body.has-preview-player main { padding-bottom: 4.5rem; }
 .guide code { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; font-size: 0.9em; }
 .guide .guide-where { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; margin: 0; }
 .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 1.5rem; }
+
+/* Send to Spotify */
+#tags_table th.num, #tags_table td.num { text-align: right; }
+#tags_table td.actions { white-space: nowrap; text-align: right; }
+#tags_table td.actions button { margin-left: 0.3rem; }
+.send-link { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; margin: 0.25rem 0; }
+.send-link a { color: var(--accent); }
+.send-link .track-sub { display: inline; }
+.send-link button { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+.link-expired { color: #e6b43c; font-size: 0.8rem; }
+.send-link .link-note, .send-link .link-expired { flex-basis: 100%; }
+.raw-response { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; font-size: 0.8rem; white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto; }
