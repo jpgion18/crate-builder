@@ -16,6 +16,7 @@
       <a href="/community">Community</a>
       <a href="/library">Library Tools</a>
       <a href="/rekordbox">Rekordbox</a>
+      <a href="/spotify">Spotify</a>
       <a href="/guide" class="active">Guide</a>
       <a href="/settings">Settings</a>
     </nav>
@@ -59,6 +60,19 @@
       </ol>
     </section>
 
+    <section class="panel">
+      <h2>Send DJ Tags to Spotify</h2>
+      <p class="guide-where">Spotify tab</p>
+      <ol>
+        <li>Paste your Master Crate CSV, choose the file, or paste a Google Sheet link shared as "Anyone with the link". Click <strong>Load DJ Tags</strong>.</li>
+        <li>Each DJ Tag shows its track count after duplicates (different edits of one song) are merged. Click <strong>Generate link</strong> for one tag, or <strong>Generate all</strong>.</li>
+        <li>Open the Soundiiz link, check the matches, and save the playlist to Spotify. Links expire after 24 hours. Tags over 200 tracks come out in parts.</li>
+        <li>Added tracks to a tag since? <strong>Send N new</strong> makes a new part with only those.</li>
+      </ol>
+      <p><strong>For Serato:</strong> you need Spotify Premium and Serato DJ Pro or Lite 3.3.5 or newer. Save or like the playlist in Spotify, then restart Serato to see it. Creating, editing and reordering Spotify playlists in Serato needs 4.0.4 or newer.</p>
+      <p>Spotify tracks in Serato can't be stored offline or recorded, and bulk analysis isn't supported. Serato treats Spotify as personal, non-commercial use, so use these playlists for prep or backup, not as the main source for a booked gig.</p>
+    </section>
+
     <div class="guide-grid">
       <section class="panel">
         <h2>Find new music</h2>
@@ -89,6 +103,7 @@
         <li><strong>The crate isn't in Serato:</strong> restart or rescan, and check the Serato folder is the one Serato uses.</li>
         <li><strong>Rekordbox can't read the XML:</strong> update Crate Builder and export again.</li>
         <li><strong>Cues are in the wrong place:</strong> tracks already in Rekordbox may keep their old cues. For MP3s, try <strong>MP3 cue shift</strong>.</li>
+        <li><strong>Soundiiz link failed:</strong> it allows 10 links a minute, so <strong>Generate all</strong> waits between tags. If one still fails, click <strong>Generate link</strong> on it. The Spotify tab shows Soundiiz's last raw answer under <em>Last Soundiiz response</em>.</li>
         <li><strong>Reporting a bug:</strong> click <strong>Copy report</strong> on the Rekordbox tab and send it along.</li>
       </ul>
     </section>
