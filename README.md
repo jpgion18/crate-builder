@@ -218,7 +218,8 @@ anything in `_Serato_`.
 - MP3, WAV, AIFF, FLAC and OGG are supported. M4A/AAC is listed as skipped
   (libsndfile can't decode it).
 - Results are cached in `~/.crate_builder/energy_analysis.sqlite`, keyed by
-  path + size + modified time + analyzer version.
+  path + size + modified time + analyzer version. Schema and how other tools
+  (LiteBoard) can read it: [docs/ENERGY_CACHE.md](docs/ENERGY_CACHE.md).
 - Only `numpy` and `soundfile` are used (no librosa/Essentia), so the desktop
   app stays small. `crate_builder.energy_analysis.windowed_features()` gives
   the same measurements per time window for other tools to reuse.
