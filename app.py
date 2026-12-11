@@ -566,7 +566,9 @@ def api_energy_start():
     data = request.get_json(force=True)
     try:
         tracks = _energy_selection(data)
-        queued = energy_runner.start(tracks, reanalyze=bool(data.get("reanalyze")))
+        queued = energy_runner.start(
+            tracks, reanalyze=bool(data.get("reanalyze")), serato_dir=(data.get("serato_dir") or "").strip()
+        )
     except EnergyRunError as exc:
         return jsonify(error=str(exc)), 400
     return jsonify(ok=True, queued=queued, selected=len(tracks))

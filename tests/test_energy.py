@@ -21,6 +21,7 @@ SR = 22050
 @pytest.fixture(autouse=True)
 def isolated_store(tmp_path, monkeypatch):
     monkeypatch.setattr(energy_store, "STORE_PATH", str(tmp_path / "energy.sqlite"))
+    monkeypatch.setattr(energy_runner, "EXPORT_PATH", str(tmp_path / "energy_scores.json"))
 
 
 @pytest.fixture
@@ -203,6 +204,17 @@ def test_full_run_through_the_routes(client, energy_library) -> None:
     assert any("Tagged peak" in f for f in rows["Soft"]["flags"])
     assert any("Tagged opening" in f for f in rows["Loud"]["flags"])
     assert rows["Other"]["status"] == "skipped"
+
+    # The LiteBoard export covers the whole library's analyzed tracks.
+    export = json.loads(Path(energy_runner.EXPORT_PATH).read_text())
+    assert export["schema_version"] == 1 and export["generated_at"].endswith("Z")
+    by_title = {t["title"]: t for t in export["tracks"]}
+    assert set(by_title) == {"Soft", "Loud"}
+    loud = by_title["Loud"]
+    assert loud["path"] == str(energy_library["loud"])
+    assert loud["size"] == energy_library["loud"].stat().st_size and loud["mik_energy"] == 8
+    assert loud["score"] == rows["Loud"]["score"]
+    assert not list(Path(energy_runner.EXPORT_PATH).parent.glob(".energy_scores.*"))  # temp file renamed away
 
     # Second run has nothing left to do; nothing in _Serato_ changed.
     assert client.post("/api/energy/start", json={"serato_dir": serato_dir}).get_json()["queued"] == 0

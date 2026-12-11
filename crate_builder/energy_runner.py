@@ -11,7 +11,10 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import os
+import tempfile
+import time
 import re
 import threading
 from dataclasses import dataclass
@@ -99,7 +102,7 @@ def stop() -> None:
     _stop_requested = True
 
 
-def start(tracks: list[EnergyTrack], reanalyze: bool = False) -> int:
+def start(tracks: list[EnergyTrack], reanalyze: bool = False, serato_dir: str = "") -> int:
     """Start analyzing every track that isn't already cached. Returns how many were queued."""
     global _stop_requested
     with _state_lock:
@@ -110,11 +113,11 @@ def start(tracks: list[EnergyTrack], reanalyze: bool = False) -> int:
     _stop_requested = False
     with _state_lock:
         _state.update(status="running", total=len(todo), done=0, failed=0, current="")
-    threading.Thread(target=_run, args=(todo,), daemon=True).start()
+    threading.Thread(target=_run, args=(todo, serato_dir), daemon=True).start()
     return len(todo)
 
 
-def _run(tracks: list[EnergyTrack]) -> None:
+def _run(tracks: list[EnergyTrack], serato_dir: str = "") -> None:
     try:
         for track in tracks:
             if _stop_requested:
@@ -125,6 +128,11 @@ def _run(tracks: list[EnergyTrack]) -> None:
             with _state_lock:
                 _state["done"] += 1
     finally:
+        if serato_dir:
+            try:
+                write_scores_export(serato_dir)
+            except Exception:  # the export is a convenience; never fail the run over it
+                pass
         with _state_lock:
             _state["status"] = "stopped" if _stop_requested else "idle"
             _state["current"] = ""
@@ -281,3 +289,54 @@ def results_csv(results: dict) -> str:
             ]
         )
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------- export for LiteBoard
+
+EXPORT_PATH = os.path.join(os.path.expanduser("~"), ".crate_builder", "energy_scores.json")
+EXPORT_SCHEMA_VERSION = 1
+
+
+def write_scores_export(serato_dir: str, path: str | None = None) -> str:
+    """Write every analyzed track in the Serato library, with its 1-10 score
+    calibrated over the whole library, to energy_scores.json. Atomic (temp
+    file + rename) because LiteBoard may read it mid-show. See
+    docs/ENERGY_CACHE.md."""
+    path = path or EXPORT_PATH
+    tracks = select_tracks(serato_dir)
+    results = build_results(tracks)
+    rows = []
+    for r in results["rows"]:
+        if r["score"] is None:
+            continue
+        sig = energy_store.file_signature(r["path"])
+        rows.append(
+            {
+                "path": r["path"],
+                "size": sig[0] if sig else None,
+                "mtime": sig[1] if sig else None,
+                "artist": r["artist"],
+                "title": r["title"],
+                "bpm": r["bpm"],
+                "mik_energy": r["mik_energy"],
+                "score": r["score"],
+            }
+        )
+    doc = {
+        "schema_version": EXPORT_SCHEMA_VERSION,
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "analyzer_version": energy_analysis.ANALYZER_VERSION,
+        "calibration": results["calibration"],
+        "tracks": rows,
+    }
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".energy_scores.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(doc, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+    return path

@@ -49,3 +49,30 @@ returns `start`, `loudness_db`, `brightness`, `bass` (<150 Hz share),
 Open the database read-only from other tools
 (`sqlite3.connect("file:...?mode=ro", uri=True)`); Crate Builder may be
 writing to it during a run.
+
+## Score export: `~/.crate_builder/energy_scores.json`
+
+Written at the end of every Analyze run (including a stopped one), atomically
+(temp file in the same folder + rename), so a reader never sees half a file.
+It covers every analyzed track in that Serato library, scored with one
+calibration over the whole library. Tracks not yet analyzed, or that failed,
+are left out.
+
+```json
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-11T17:50:00Z",
+  "analyzer_version": 1,
+  "calibration": {"calibrated": true, "trained_on": 812, "min_needed": 30},
+  "tracks": [
+    {"path": "/Users/me/Music/Song.mp3", "size": 9812345, "mtime": 1733900000.123,
+     "artist": "Artist", "title": "Song", "bpm": "124", "mik_energy": 7, "score": 7.4}
+  ]
+}
+```
+
+- `path`: absolute, exactly as Serato's database V2 resolves it; no normalization.
+- `size` / `mtime`: the file's current size and modified time (seconds) when
+  the export was written. If they differ from the file on disk, the score is stale.
+- `score`: 1-10, one decimal. `mik_energy` is Mixed In Key's integer, or null.
+- `bpm`: Serato's BPM text as stored (may be empty).
