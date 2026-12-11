@@ -196,6 +196,34 @@ python -m crate_builder.seratobox "My Crate" --dry-run
 python -m crate_builder.seratobox "My Crate" -o ~/Desktop/rekordbox.xml
 ```
 
+## Energy tab
+
+A second opinion on how energetic each track sounds, shown next to Mixed In
+Key's Energy (read from the comment, where MIK writes it) and your Grouping
+tags. **Read-only:** it never writes to your music files, their tags, or
+anything in `_Serato_`.
+
+- Pick crates (or nothing, for the whole library in Serato's database) and
+  click **Analyze**. It decodes ~60 seconds from the middle of each track and
+  measures loudness, brightness (share of energy above 4 kHz, the thing Mixed
+  In Key mostly follows), spectral centroid and hits per second, plus Serato's
+  BPM. About a second per track; stop anytime and it resumes where it left off.
+- **Scores (1-10):** once 30+ analyzed tracks have a MIK Energy, a small
+  linear fit maps the features onto *your* MIK scale. Below that, a fixed
+  default formula is used. The page says which.
+- **Flags:** MIK and Crate Builder 3+ apart; a high-energy Grouping word
+  (default `peak`) scoring 4 or less; a low-energy word (default `opening,
+  warm up, warmup, chill`) scoring 8 or more.
+- **Export CSV** with the scores and raw measurements.
+- MP3, WAV, AIFF, FLAC and OGG are supported. M4A/AAC is listed as skipped
+  (libsndfile can't decode it).
+- Results are cached in `~/.crate_builder/energy_analysis.sqlite`, keyed by
+  path + size + modified time + analyzer version. Schema and how other tools
+  (LiteBoard) can read it: [docs/ENERGY_CACHE.md](docs/ENERGY_CACHE.md).
+- Only `numpy` and `soundfile` are used (no librosa/Essentia), so the desktop
+  app stays small. `crate_builder.energy_analysis.windowed_features()` gives
+  the same measurements per time window for other tools to reuse.
+
 ## Desktop app (recommended for most users)
 
 Most people don't need to touch Python or a terminal at all: download the

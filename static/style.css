@@ -452,3 +452,9 @@ body.has-preview-player main { padding-bottom: 4.5rem; }
 .guide code { background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 0.3rem; font-size: 0.9em; }
 .guide .guide-where { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; margin: 0; }
 .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0 1.5rem; }
+
+/* Energy tab */
+.inline-check { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--muted); font-size: 0.9rem; }
+#en_table td.num { text-align: right; }
+#en_table td.muted { color: var(--muted); font-size: 0.85rem; }
+#en_table td.flag { color: var(--accent); font-size: 0.85rem; }

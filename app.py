@@ -57,7 +57,8 @@ from crate_builder.update_checker import check_for_update
 from crate_builder.version import get_version
 from crate_builder.year_genre_log import build_year_genre_csv, summarize_year_genre
 from crate_builder.yearcheck_runner import YearCheckError
-from crate_builder import yearcheck_runner, yearcheck_store
+from crate_builder import energy_runner, yearcheck_runner, yearcheck_store
+from crate_builder.energy_runner import EnergyRunError
 from crate_builder.spotify_client import (
     SpotifyLoginExpired,
     SpotifyNotConfigured,
@@ -226,6 +227,11 @@ def library_page():
 @app.route("/rekordbox")
 def rekordbox_page():
     return render_template("rekordbox.html", default_serato_dir=serato_paths.guess_serato_dir())
+
+
+@app.route("/energy")
+def energy_page():
+    return render_template("energy.html", default_serato_dir=serato_paths.guess_serato_dir())
 
 
 @app.route("/myevents")
@@ -544,6 +550,74 @@ def api_yearcheck_results():
 def api_yearcheck_stop():
     yearcheck_runner.stop()
     return jsonify(ok=True)
+
+
+def _energy_selection(data) -> list:
+    """Tracks for an Energy request: the ticked crates, or the whole library."""
+    serato_dir = (data.get("serato_dir") or "").strip()
+    if not serato_dir:
+        raise EnergyRunError("Set your Serato folder first.")
+    crates = [c for c in (data.get("crates") or []) if isinstance(c, str) and c]
+    return energy_runner.select_tracks(serato_dir, crates)
+
+
+@app.route("/api/energy/start", methods=["POST"])
+def api_energy_start():
+    data = request.get_json(force=True)
+    try:
+        tracks = _energy_selection(data)
+        queued = energy_runner.start(
+            tracks, reanalyze=bool(data.get("reanalyze")), serato_dir=(data.get("serato_dir") or "").strip()
+        )
+    except EnergyRunError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(ok=True, queued=queued, selected=len(tracks))
+
+
+@app.route("/api/energy/status", methods=["GET"])
+def api_energy_status():
+    return jsonify(**energy_runner.get_status())
+
+
+@app.route("/api/energy/stop", methods=["POST"])
+def api_energy_stop():
+    energy_runner.stop()
+    return jsonify(ok=True)
+
+
+@app.route("/api/energy/results", methods=["POST"])
+def api_energy_results():
+    data = request.get_json(force=True)
+    try:
+        tracks = _energy_selection(data)
+    except EnergyRunError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(
+        **energy_runner.build_results(
+            tracks,
+            high_words=data.get("high_words", energy_runner.DEFAULT_HIGH_WORDS),
+            low_words=data.get("low_words", energy_runner.DEFAULT_LOW_WORDS),
+        )
+    )
+
+
+@app.route("/api/energy/export", methods=["POST"])
+def api_energy_export():
+    # A real form POST into the hidden download_frame (see /api/missing-log).
+    data = {
+        "serato_dir": request.form.get("serato_dir", ""),
+        "crates": json.loads(request.form.get("crates_json") or "[]"),
+    }
+    try:
+        tracks = _energy_selection(data)
+    except EnergyRunError as exc:
+        return jsonify(error=str(exc)), 400
+    results = energy_runner.build_results(
+        tracks,
+        high_words=request.form.get("high_words", energy_runner.DEFAULT_HIGH_WORDS),
+        low_words=request.form.get("low_words", energy_runner.DEFAULT_LOW_WORDS),
+    )
+    return _download_redirect(energy_runner.results_csv(results).encode("utf-8"), "energy_analysis.csv")
 
 
 @app.route("/api/metadata", methods=["GET"])
