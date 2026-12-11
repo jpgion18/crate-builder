@@ -3,4 +3,6 @@ mutagen==1.47.0
 rapidfuzz==3.9.6
 spotipy==2.26.0
 python-dotenv==1.0.1
+numpy==2.3.5
+soundfile==0.14.0
 requests==2.32.3

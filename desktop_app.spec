@@ -19,6 +19,8 @@ a = Analysis(
         "rapidfuzz",
         "spotipy",
         "dotenv",
+        "numpy",
+        "soundfile",
     ],
     hookspath=[],
     hooksconfig={},
