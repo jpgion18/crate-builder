@@ -23,7 +23,7 @@ from urllib.parse import urlencode
 from dotenv import load_dotenv
 from flask import Flask, Response, jsonify, redirect, request, render_template, send_file
 
-from crate_builder import discover_sources, discovery_store, local_config, pending_store, serato_crate, serato_paths
+from crate_builder import discover_sources, discovery_store, local_config, pending_store, serato_crate, serato_paths, setdna_inbox
 from crate_builder.community_client import (
     CommunityAccessCodeMissing,
     CommunityNotConfigured,
@@ -33,9 +33,9 @@ from crate_builder.community_client import (
 )
 from crate_builder.duplicates import find_duplicates
 from crate_builder.input_parser import parse_input_text
-from crate_builder.library import apply_serato_metadata, scan_library
+from crate_builder.library import Track, apply_serato_metadata, scan_library
 from crate_builder.link_fetcher import LinkFetchError, fetch_tracklist_text, is_shared_link
-from crate_builder.matcher import DEFAULT_THRESHOLD, match_tracks, normalize
+from crate_builder.matcher import DEFAULT_THRESHOLD, MatchResult, match_tracks, normalize
 from crate_builder.metadata_editor import (
     MetadataError,
     list_backups,
@@ -377,29 +377,77 @@ def api_preview():
         return jsonify(error="Couldn't parse any tracks from that input"), 400
 
     results = match_tracks(input_tracks, library_tracks, threshold=threshold)
+    return jsonify(_matches_json([_match_json(r) for r in results], len(library_tracks)))
 
-    def _track_json(track):
-        return {"path": track.path, "artist": track.artist, "title": track.title, "album": track.album}
 
-    matches = [
-        {
-            "raw": r.input.raw,
-            "input_artist": r.input.artist,
-            "input_title": r.input.title,
-            "matched": r.matched,
-            "score": round(r.score, 1),
-            "ambiguous": r.ambiguous,
-            "track": _track_json(r.track) if r.track else None,
-            "candidates": [{**_track_json(t), "score": round(score, 1)} for t, score in r.candidates],
-        }
-        for r in results
-    ]
+def _track_json(track):
+    return {"path": track.path, "artist": track.artist, "title": track.title, "album": track.album}
 
+
+def _match_json(r) -> dict:
+    return {
+        "raw": r.input.raw,
+        "input_artist": r.input.artist,
+        "input_title": r.input.title,
+        "matched": r.matched,
+        "score": round(r.score, 1),
+        "ambiguous": r.ambiguous,
+        "track": _track_json(r.track) if r.track else None,
+        "candidates": [{**_track_json(t), "score": round(score, 1)} for t, score in r.candidates],
+    }
+
+
+def _matches_json(matches: list[dict], library_count: int) -> dict:
+    return {
+        "library_count": library_count,
+        "input_count": len(matches),
+        "matched_count": sum(1 for m in matches if m["matched"]),
+        "matches": matches,
+    }
+
+
+@app.route("/api/setdna/sets", methods=["GET"])
+def api_setdna_sets():
+    return jsonify(sets=setdna_inbox.list_sets())
+
+
+@app.route("/api/setdna/preview", methods=["POST"])
+def api_setdna_preview():
+    """Same result as /api/preview, for a set sent from SetDNA. Tracks whose
+    file SetDNA already picked use exactly that file; only the rest are
+    matched, so the library isn't scanned when there's nothing to look for."""
+    data = request.get_json(force=True)
+    sent = setdna_inbox.get_set(data.get("id"))
+    if not sent:
+        return jsonify(error="That set isn't there any more. Send it again from SetDNA."), 404
+    library_dir = data.get("library_dir", "").strip()
+    serato_dir = data.get("serato_dir", "").strip()
+    threshold = int(data.get("threshold", DEFAULT_THRESHOLD))
+
+    inputs = [setdna_inbox.input_track(t) for t in sent["tracks"]]
+    paths = [setdna_inbox.usable_path(t) for t in sent["tracks"]]
+    library_tracks, warning = [], ""
+    if not all(paths):
+        try:
+            library_tracks = _get_library(library_dir, serato_dir) if library_dir else []
+        except NotADirectoryError as exc:
+            warning = str(exc)
+        if not library_dir:
+            warning = "Set your music library folder to look for the tracks without a file."
+    found = iter(match_tracks([i for i, p in zip(inputs, paths) if not p], library_tracks, threshold=threshold))
+
+    matches = []
+    for inp, path in zip(inputs, paths):
+        if path:
+            exact = Track(path=path, title=inp.title, artist=inp.artist)
+            matches.append(_match_json(MatchResult(input=inp, track=exact, score=100, matched=True)))
+        else:
+            matches.append(_match_json(next(found)))
     return jsonify(
-        library_count=len(library_tracks),
-        input_count=len(input_tracks),
-        matched_count=sum(1 for m in matches if m["matched"]),
-        matches=matches,
+        **_matches_json(matches, len(library_tracks)),
+        name=sent["name"],
+        from_setdna=sum(1 for p in paths if p),
+        warning=warning,
     )
 
 
