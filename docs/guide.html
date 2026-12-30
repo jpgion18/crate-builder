@@ -120,7 +120,7 @@
       <div class="body">
         <h3>Clean up your library</h3>
         <ul class="plain">
-          <li><strong>Duplicate finder</strong> reads Serato's own database and groups likely duplicates, with each file's path, year, key and pool. It never deletes anything; you remove files yourself after checking.</li>
+          <li><strong>Duplicate finder</strong> reads Serato's own database and groups likely duplicates, with each file's path, year, key and pool. Tick the groups to clean up and pick the copy to keep: the others come out of Serato, crates switch to the kept copy, and the files move to a Removed Duplicates folder instead of being deleted. Quit Serato first. Every cleanup is backed up and can be undone.</li>
           <li><strong>Year check</strong> compares your year tags to MusicBrainz and flags mismatches. It checks about one track a second, so run big libraries in batches. It remembers where it stopped.</li>
           <li><strong>Metadata editor</strong> fixes title, artist, album, genre, year and track number. It backs up the file before every save, and <strong>Recent backups</strong> restores any version in one click.</li>
         </ul>
@@ -135,6 +135,24 @@
         <h3>Sync with Showfile (optional)</h3>
         <p>For DJs who run their gigs on Showfile. Log in from <strong>Settings</strong> and you get <strong>MyEvents</strong>, which pulls the songs couples add to their timelines and matches them in one click. You also get <strong>Sync to Showfile</strong>, which sends a finished crate back to an event, and <strong>Community</strong>, a feed of crate track lists shared by other DJs. Every other guide works without it.</p>
         <div class="where">Tabs: MyEvents, Community, Settings</div>
+      </div>
+    </article>
+
+
+    <article class="pad" id="send-to-spotify">
+      <div class="cue" style="--c: #1db954" aria-hidden="true">G</div>
+      <div class="body">
+        <h3>Send your DJ Tags to Spotify</h3>
+        <p>Turns each DJ Tag in your Master Crate sheet into a private Spotify playlist named <code>DJ - &lt;tag&gt;</code>, so you can stream it in Serato.</p>
+        <ol>
+          <li>On the <strong>Spotify</strong> tab, paste your Master Crate CSV, choose the file, or paste a Google Sheet link shared as "Anyone with the link". It needs Artist, Track and DJ Tags columns.</li>
+          <li>Click <strong>Load DJ Tags</strong>. Each tag shows how many tracks it has once different edits of the same song are merged.</li>
+          <li>Click <strong>Generate link</strong> on a tag, or <strong>Generate all</strong>. Each link opens Soundiiz (free, no account needed to start), where you check the matches and save the playlist to Spotify. Links last 24 hours.</li>
+          <li>Added tracks to a tag later? <strong>Send N new</strong> makes a new part with only the added tracks.</li>
+        </ol>
+        <p>Titles are sent without your edit labels (Intro Clean, Mixshow Edit and so on), and only the lead artist is used, which helps Spotify find the original. Tags over 200 tracks go out in parts.</p>
+        <p><strong>Serato:</strong> needs Spotify Premium and Serato DJ Pro or Lite 3.3.5 or newer. Save or like the playlist in Spotify, then restart Serato. Spotify tracks can't be stored offline, recorded or bulk-analyzed, and Serato treats Spotify as personal, non-commercial use. Treat these as prep or backup, not your main source for a booked gig.</p>
+        <div class="where">Tab: Spotify · uses Soundiiz</div>
       </div>
     </article>
 
@@ -159,6 +177,7 @@
         <tr><td>Library Tools</td><td>Duplicate finder</td><td>Groups of likely duplicate tracks</td><td><span class="tag">Serato library</span></td></tr>
         <tr><td></td><td>Year check</td><td>Year tags that disagree with MusicBrainz</td><td><span class="tag">internet</span></td></tr>
         <tr><td></td><td>Metadata editor</td><td>Tag edits, with a backup before every save</td><td><span class="tag free">nothing</span></td></tr>
+        <tr><td>Spotify</td><td>Send to Spotify</td><td>A Soundiiz import link per DJ Tag, to save as a Spotify playlist</td><td><span class="tag">internet</span></td></tr>
         <tr><td>MyEvents</td><td>Couple requests</td><td>Songs from your Showfile events, ready to match</td><td><span class="tag opt">Showfile</span></td></tr>
         <tr><td>Community</td><td>Shared crates</td><td>Browse and publish crate track lists</td><td><span class="tag opt">Showfile</span></td></tr>
         <tr><td>Settings</td><td>Update check</td><td>A <em>Download update</em> button when a new version is out</td><td><span class="tag free">nothing</span></td></tr>

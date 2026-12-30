@@ -116,10 +116,23 @@ crate:
   separate library folder for this part. Groups tracks that look like the
   same song: exact matches after normalizing case/punctuation/noise words,
   plus close variants (like a missing featured-artist credit) that share
-  the same title. It only *finds* duplicates and shows you each file's
-  path plus its year/key/energy/pool-source — nothing gets deleted
-  automatically. Remove files yourself in Finder/Explorer once you've
-  reviewed a group.
+  the same title, and shows each file's path, year/key/energy/pool-source,
+  size and how many crates it's in.
+- **Duplicate cleanup** — tick the groups to fix and pick the copy to keep
+  in each (a best guess is preselected). Crate Builder then removes the
+  other copies from Serato's `database V2`, points every crate that had a
+  removed copy at the kept copy instead (so no crate loses a song), and
+  either moves the removed files to `~/Crate Builder Removed Duplicates/`
+  or leaves them on disk. Nothing is ever deleted outright. Before each
+  run it backs up `database V2` and every `.crate` to
+  `~/.crate_builder/serato_backups/`, and **Past cleanups** undoes any run
+  (library, crates and moved files). Quit Serato DJ first: it saves its
+  library on quit and would overwrite the cleanup. It refuses to run while
+  it can see Serato open. Undo runs newest first. Clean, explicit and radio
+  edit versions of a song are listed as likely matches and start unticked.
+  Only the `_Serato_` folder you point it at is
+  edited, so tracks on an external drive that has its own `_Serato_`
+  folder aren't touched.
 - **Year check** — cross-checks each track's tagged year against
   MusicBrainz, since Serato's own year tags aren't always reliable. This is
   a review tool, not an auto-corrector — nothing gets written back on its
@@ -195,6 +208,47 @@ needs `mutagen`; it also runs from the command line:
 python -m crate_builder.seratobox "My Crate" --dry-run
 python -m crate_builder.seratobox "My Crate" -o ~/Desktop/rekordbox.xml
 ```
+
+## Spotify tab (Send to Spotify)
+
+Turns each **DJ Tag** in your Master Crate sheet into a private Spotify
+playlist named `DJ - <tag>`, to stream in Serato. Paste the Master Crate CSV,
+choose the exported file, or paste a public Google Sheet link (only the
+Artist, Track and DJ Tags columns are used), then click **Generate link** on
+one tag or **Generate all**.
+
+Each click posts the tag's tracklist to Soundiiz's free public import
+endpoint (`POST https://soundiiz.com/go/import-playlist`, no key, no login)
+from the local Flask server, never the browser, and shows the import link it
+returns. Open it, review the matches, and save to Spotify. Links last 24
+hours.
+
+- **Cleaning for better matches** (`crate_builder/master_crate.py`): the
+  title is the Track column only, with a leading BPM prefix like `(070-117)`
+  removed. Remix-Version (DJ edit labels) is left out. The artist is the
+  lead artist only (split on ft/feat/featuring/&/vs/x/and and commas, but
+  never before "the", and a short list of acts like "Earth, Wind & Fire"
+  are kept whole). Rows that collapse to the same lead artist + title within
+  a tag are sent once. Rows missing an artist, track or tag are skipped.
+- **Limits** (`crate_builder/playlist_senders.py`): 1 to 200 tracks per
+  playlist, so bigger tags go out as `(part N)`. Soundiiz allows 10 requests
+  a minute per IP; a process-wide sliding-window limiter enforces that on
+  the server, and **Generate all** waits for a free slot (showing a
+  countdown) and retries once after a 429. One tag's failure doesn't stop
+  the batch.
+- **History** (`~/.crate_builder/spotify_sends.json`): each tag's links,
+  timestamps and sent tracks. Links past 24 hours are flagged, and **Send N
+  new** sends only tracks added to the tag since its last send, as the next
+  part. Every raw Soundiiz response is appended to
+  `~/.crate_builder/soundiiz_responses.log`, and the newest one is shown on
+  the page, since Soundiiz doesn't document the response shape.
+- **Skip tracks I already own** (optional): matches the tags against your
+  scanned music library and leaves out what you have.
+- **Later: Spotify Web API.** The page and routes only use the
+  `PlaylistSender` interface, so a sender that calls `POST /me/playlists`,
+  searches each track, and calls `POST /playlists/{id}/items` can replace
+  Soundiiz without touching the rest. Spotify's development mode needs the
+  app owner on Premium and caps search at 10 results per request.
 
 ## Desktop app (recommended for most users)
 
@@ -329,6 +383,20 @@ it: MyEvents' "Match this event's songs," Discover's "Build a Crate from
 this," and Community's "Send to Crate Builder" all land you on the main
 page with that source's tracklist already pasted in and matched, ready to
 review — nothing about matching or building is duplicated per-tab.
+
+### Sets from SetDNA
+
+SetDNA (the set planner) is another source. Press **Send to Crate Builder**
+there and the set shows up at the top of the main page, under **From SetDNA**.
+**Open set** loads it into the match/review table in playing order: tracks
+SetDNA already matched to a file use exactly that file, and the rest are
+matched against your library as usual. Then build a Serato crate or Rekordbox
+playlist as normal.
+
+It works by reading the files SetDNA leaves in `~/.setdna/outbox`
+(`crate_builder/setdna_inbox.py`; the format is `docs/OUTBOX.md` in the setdna
+repo). Neither app needs the other running, and without SetDNA the panel never
+appears.
 
 ## Running it
 

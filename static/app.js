@@ -645,3 +645,83 @@ if (handoff && handoff.input_text) {
   }
   $("preview_btn").click();
 }
+
+// Sets sent from SetDNA wait here until they're opened or hidden. Checked
+// again whenever the window comes back to the front, since that's when you've
+// just switched over from SetDNA.
+const SETDNA_DONE_KEY = "cb_setdna_done"; // set id -> the sent_at you've dealt with
+
+function setdnaDone() {
+  try {
+    return JSON.parse(localStorage.getItem(SETDNA_DONE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
+function markSetdnaDone(set) {
+  localStorage.setItem(SETDNA_DONE_KEY, JSON.stringify({ ...setdnaDone(), [set.id]: set.sent_at }));
+}
+
+async function refreshSetdna() {
+  let sets;
+  try {
+    sets = (await (await fetch("/api/setdna/sets")).json()).sets;
+  } catch {
+    return; // Optional; ignore failures here.
+  }
+  const done = setdnaDone();
+  const waiting = sets.filter((s) => done[s.id] !== s.sent_at);
+  $("setdna_sets").replaceChildren(...waiting.map(setdnaRow));
+  $("setdna_panel").classList.toggle("hidden", waiting.length === 0 && !$("setdna_status").textContent);
+}
+
+function setdnaRow(set) {
+  const row = document.createElement("div");
+  row.className = "setdna-row";
+  const label = document.createElement("span");
+  const details = [set.date, set.venue, `${set.track_count} tracks`, `sent ${new Date(set.sent_at).toLocaleString()}`];
+  label.innerHTML = `<span class="track-line">${escapeHtml(set.name)}</span><span class="track-sub">${escapeHtml(details.filter(Boolean).join(" · "))}</span>`;
+  const open = document.createElement("button");
+  open.type = "button";
+  open.textContent = "Open set";
+  open.addEventListener("click", () => openSetdnaSet(set));
+  const hide = document.createElement("button");
+  hide.type = "button";
+  hide.textContent = "Hide";
+  hide.addEventListener("click", () => {
+    markSetdnaDone(set);
+    refreshSetdna();
+  });
+  row.append(label, open, hide);
+  return row;
+}
+
+async function openSetdnaSet(set) {
+  setStatus($("setdna_status"), "Opening...");
+  try {
+    const data = await postJSON("/api/setdna/preview", {
+      id: set.id,
+      library_dir: $("library_dir").value.trim(),
+      serato_dir: $("serato_dir").value.trim(),
+      threshold: Number(thresholdInput.value),
+    });
+    lastMatches = data.matches;
+    renderResults(data);
+    $("crate_name").value = data.name;
+    $("build_status").textContent = "";
+    markSetdnaDone(set);
+    const looked = data.input_count - data.from_setdna;
+    let message = `Opened "${data.name}". ${data.from_setdna} of ${data.input_count} tracks use the file SetDNA picked.`;
+    if (looked) message += ` Check ${looked === 1 ? "the other one" : `the other ${looked}`} below, then build.`;
+    if (data.warning) message += ` ${data.warning}`;
+    setStatus($("setdna_status"), message, Boolean(data.warning));
+    $("results_panel").scrollIntoView({ behavior: "smooth" });
+  } catch (err) {
+    setStatus($("setdna_status"), err.message, true);
+  }
+  refreshSetdna();
+}
+
+window.addEventListener("focus", refreshSetdna);
+refreshSetdna();
