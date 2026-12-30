@@ -60,3 +60,12 @@ def test_duplicate_already_counted_as_exact_is_not_also_counted_as_fuzzy():
     groups = find_duplicates(tracks)
     assert len(groups) == 1
     assert groups[0].reason == "exact"
+
+
+def test_clean_and_explicit_versions_are_only_a_likely_match():
+    tracks = [
+        Track(path="/a.mp3", title="Song (Clean)", artist="Artist"),
+        Track(path="/b.mp3", title="Song (Explicit)", artist="Artist"),
+    ]
+    groups = find_duplicates(tracks)
+    assert [g.reason for g in groups] == ["fuzzy"]  # shown, but not ticked for removal

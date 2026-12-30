@@ -194,3 +194,45 @@ def test_api_undo_rejects_path_traversal(setup):
 
     res = app_module.app.test_client().post("/api/duplicates/undo", json={"backup_id": "../etc"})
     assert res.status_code == 400
+
+
+def test_one_file_listed_under_two_spellings_is_not_moved(setup):
+    s = setup
+    alias = s["a1"].replace("Artist - Song", "ARTIST - SONG")
+    os.link(s["a1"], alias)  # stands in for a case-insensitive disk
+    db_path = os.path.join(s["serato"], "database V2")
+    with open(db_path, "ab") as f:
+        f.write(_db_track(alias, "Artist", "Song"))
+
+    result = serato_dedupe.remove_duplicates(s["serato"], [RemovalPlan(keep=s["a1"], remove=[alias, s["a2"]])])
+
+    assert result.removed_from_database == 2
+    assert [m["original_path"] for m in result.files_moved] == [s["a2"]]
+    assert os.path.isfile(s["a1"])
+
+
+def test_refuses_to_keep_a_copy_whose_file_is_missing(setup):
+    s = setup
+    os.remove(s["a1"])
+    with pytest.raises(DedupeError, match="missing on disk"):
+        serato_dedupe.remove_duplicates(s["serato"], [RemovalPlan(keep=s["a1"], remove=[s["a2"]])])
+    assert os.path.isfile(s["a2"])
+    assert open(os.path.join(s["serato"], "database V2"), "rb").read() == s["db"]
+
+
+def test_undo_must_go_newest_first(setup):
+    s = setup
+    first = serato_dedupe.remove_duplicates(s["serato"], [RemovalPlan(keep=s["a1"], remove=[s["a2"]])])
+    copy = os.path.join(os.path.dirname(s["a1"]), "copy.mp3")
+    with open(copy, "wb") as f:
+        f.write(b"copy")
+    with open(os.path.join(s["serato"], "database V2"), "ab") as f:
+        f.write(_db_track(copy, "Other", "Tune"))
+    second = serato_dedupe.remove_duplicates(s["serato"], [RemovalPlan(keep=copy, remove=[s["b"]])])
+
+    with pytest.raises(DedupeError, match="newer cleanups first"):
+        serato_dedupe.restore_serato_backup(first.backup_id)
+    serato_dedupe.restore_serato_backup(second.backup_id)
+    serato_dedupe.restore_serato_backup(first.backup_id)
+    assert os.path.isfile(s["a2"]) and os.path.isfile(s["b"])
+    assert open(os.path.join(s["serato"], "database V2"), "rb").read() == s["db"]

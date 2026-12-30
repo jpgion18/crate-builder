@@ -23,6 +23,7 @@ Two passes, in decreasing order of confidence:
 
 from __future__ import annotations
 
+import re
 from collections import defaultdict
 from dataclasses import dataclass
 
@@ -35,6 +36,15 @@ from crate_builder.serato_database import SeratoDbTrack
 DEFAULT_FUZZY_THRESHOLD = 90
 
 AnyTrack = Track | SeratoDbTrack
+
+# normalize() drops these labels, which is right for matching a request list
+# but not for deciding two files are the same recording: DJs keep the clean
+# and explicit versions of a song on purpose.
+_VERSION_LABEL = re.compile(r"\b(clean|dirty|explicit|radio edit)\b", re.IGNORECASE)
+
+
+def _version_labels(track: AnyTrack) -> frozenset[str]:
+    return frozenset(label.lower() for label in _VERSION_LABEL.findall(track.title or ""))
 
 
 @dataclass
@@ -55,7 +65,8 @@ def find_duplicates(tracks: list[AnyTrack], fuzzy_threshold: int = DEFAULT_FUZZY
 
     for bucket in exact_buckets.values():
         if len(bucket) > 1:
-            groups.append(DuplicateGroup(tracks=bucket, reason="exact"))
+            same_version = len({_version_labels(t) for t in bucket}) == 1
+            groups.append(DuplicateGroup(tracks=bucket, reason="exact" if same_version else "fuzzy"))
             grouped_ids.update(id(t) for t in bucket)
 
     title_buckets: dict[str, list[AnyTrack]] = defaultdict(list)

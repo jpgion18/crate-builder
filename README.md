@@ -128,7 +128,9 @@ crate:
   `~/.crate_builder/serato_backups/`, and **Past cleanups** undoes any run
   (library, crates and moved files). Quit Serato DJ first: it saves its
   library on quit and would overwrite the cleanup. It refuses to run while
-  it can see Serato open. Only the `_Serato_` folder you point it at is
+  it can see Serato open. Undo runs newest first. Clean, explicit and radio
+  edit versions of a song are listed as likely matches and start unticked.
+  Only the `_Serato_` folder you point it at is
   edited, so tracks on an external drive that has its own `_Serato_`
   folder aren't touched.
 - **Year check** — cross-checks each track's tagged year against

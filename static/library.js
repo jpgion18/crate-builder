@@ -219,6 +219,15 @@ async function loadSeratoBackups() {
     btn.textContent = b.restored ? "Undone" : "Undo";
     btn.disabled = b.restored;
     btn.addEventListener("click", async () => {
+      if (!btn.dataset.armed) {
+        btn.dataset.armed = "1";
+        btn.textContent = "Confirm undo";
+        setStatus(
+          $("serato_backups_status"),
+          `This puts your Serato library and crates back to ${formatBackupId(b.backup_id)}. Anything you changed in them since then is lost.`
+        );
+        return;
+      }
       setStatus($("serato_backups_status"), "Restoring Serato library...");
       try {
         const res = await fetch("/api/duplicates/undo", {

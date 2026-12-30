@@ -173,6 +173,12 @@ def restore_serato_backup(backup_id: str) -> dict:
     if serato_is_running():
         raise DedupeError("Quit Serato DJ before restoring — it would overwrite the restored library when it closes.")
 
+    # Each backup is the whole library at that moment, so restoring an older
+    # one first would bring back tracks whose files a newer cleanup moved.
+    for other in list_serato_backups():
+        if other["backup_id"] > backup_id and other["serato_dir"] == serato_dir and not other["restored"]:
+            raise DedupeError("Undo your newer cleanups first, starting with the most recent.")
+
     file_errors: list[str] = []
     for moved in manifest.get("moved_files", []):
         src, dest = moved["moved_to"], moved["original_path"]
@@ -326,6 +332,8 @@ def _validate_plans(serato_dir: str, plans: list[RemovalPlan]) -> tuple[dict[str
                 raise DedupeError(f"Can't keep and remove the same track: {path}")
             if group_of.get(key) != group_of[keep_key]:
                 raise DedupeError(f"{path} isn't in the same duplicate group as {plan.keep} — scan again.")
+            if not os.path.isfile(plan.keep) and os.path.isfile(path):
+                raise DedupeError(f"The copy you chose to keep is missing on disk: {plan.keep}. Keep another copy.")
             replacements[key] = raw_by_key[keep_key]
             resolved[key] = path
         keep_keys.add(keep_key)
@@ -346,6 +354,21 @@ def _raw_paths(db_path: str) -> dict[str, str]:
             if raw:
                 result[_key(resolve_serato_path(raw))] = raw
     return result
+
+
+def _file_id(path: str) -> tuple[int, int] | None:
+    try:
+        info = os.stat(path)
+    except OSError:
+        return None
+    return info.st_dev, info.st_ino
+
+
+def _files_still_used(db_path: str, removed: set[str]) -> set[tuple[int, int]]:
+    """Files the remaining library entries point at. Serato can list one file
+    twice under two spellings (Mac and Windows disks ignore case), and moving
+    "the other copy" would then take the kept track's only file."""
+    return {fid for t in parse_database(db_path) if _key(t.path) not in removed and (fid := _file_id(t.path))}
 
 
 def remove_duplicates(serato_dir: str, plans: list[RemovalPlan], file_action: str = "move") -> DedupeResult:
@@ -392,7 +415,10 @@ def remove_duplicates(serato_dir: str, plans: list[RemovalPlan], file_action: st
     )
 
     if file_action == "move":
+        still_used = _files_still_used(db_path, set(replacements))
         for path in sorted(resolved.values()):
+            if _file_id(path) in still_used:
+                continue  # same file as a track that stays; only the extra entry goes
             if not os.path.isfile(path):
                 result.file_errors.append(f"File already gone: {path}")
                 continue
