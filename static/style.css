@@ -472,3 +472,12 @@ body.has-preview-player main { padding-bottom: 4.5rem; }
 .link-expired { color: #e6b43c; font-size: 0.8rem; }
 .send-link .link-note, .send-link .link-expired { flex-basis: 100%; }
 .raw-response { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 0.6rem; font-size: 0.8rem; white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto; }
+
+.setdna-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.4rem 0;
+}
+
+.setdna-row > span { flex: 1; }

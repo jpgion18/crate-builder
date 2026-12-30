@@ -382,6 +382,20 @@ this," and Community's "Send to Crate Builder" all land you on the main
 page with that source's tracklist already pasted in and matched, ready to
 review — nothing about matching or building is duplicated per-tab.
 
+### Sets from SetDNA
+
+SetDNA (the set planner) is another source. Press **Send to Crate Builder**
+there and the set shows up at the top of the main page, under **From SetDNA**.
+**Open set** loads it into the match/review table in playing order: tracks
+SetDNA already matched to a file use exactly that file, and the rest are
+matched against your library as usual. Then build a Serato crate or Rekordbox
+playlist as normal.
+
+It works by reading the files SetDNA leaves in `~/.setdna/outbox`
+(`crate_builder/setdna_inbox.py`; the format is `docs/OUTBOX.md` in the setdna
+repo). Neither app needs the other running, and without SetDNA the panel never
+appears.
+
 ## Running it
 
 If you'd rather not use the packaged desktop app above, run from source:
