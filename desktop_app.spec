@@ -17,6 +17,7 @@ a = Analysis(
     hiddenimports=[
         "mutagen",
         "rapidfuzz",
+        "openpyxl",
         "spotipy",
         "dotenv",
     ],

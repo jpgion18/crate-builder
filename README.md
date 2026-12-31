@@ -81,7 +81,10 @@ track against your library. Anything you don't already have gets added to
 a persistent **Discovery Log** — a running "to check out" list stored
 locally in `discovery_log.json` (gitignored) that survives across
 sessions, dedupes overlapping tracklists automatically, and lets you mark
-each entry as new / acquired / dismissed as you work through it. Export it
+each entry as new / acquired / dismissed as you work through it. You can also
+upload a file (.xlsx, .csv or .txt): every tab of an Excel workbook is read,
+you tick the ones you want, and the log records which tab each song came
+from. Export it
 to CSV anytime, or check off entries and **"Build a Crate from Selected"**
 to send them straight into the main Crate Builder page — the log isn't a
 dead end, whatever you've saved up over time can become a real crate
