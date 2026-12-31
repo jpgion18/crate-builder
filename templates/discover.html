@@ -24,7 +24,8 @@
     <p class="subtitle">
       Paste a tracklist from a set, chart, or playlist — from 1001tracklists,
       Beatport, Mixcloud, SoundCloud, a Spotify playlist URL, or a Dropbox/
-      Google Drive share link. Anything you don't already have gets added to
+      Google Drive share link. Or upload a spreadsheet, with every tab read
+      at once. Anything you don't already have gets added to
       your running discovery log below.
     </p>
 
@@ -91,6 +92,21 @@
       <div class="field">
         <label for="input_text">Paste tracklist / chart / Spotify playlist URL / Dropbox / Drive link</label>
         <textarea id="input_text" rows="10" placeholder="https://open.spotify.com/playlist/...&#10;or a Dropbox / Google Drive / Docs / Sheets share link&#10;or&#10;Artist - Title&#10;Artist - Title&#10;or paste a copied tracklist / CSV"></textarea>
+      </div>
+
+      <div class="field">
+        <label for="tracklist_file">Or upload a file (Excel with any number of tabs, CSV or text)</label>
+        <input id="tracklist_file" type="file" accept=".xlsx,.xlsm,.csv,.tsv,.txt" />
+        <span id="file_status" class="status"></span>
+        <div id="file_panel" class="hidden">
+          <div class="file-tabs-head">
+            <strong id="file_name"></strong>
+            <button id="file_all_btn" type="button" class="secondary">All tabs</button>
+            <button id="file_none_btn" type="button" class="secondary">No tabs</button>
+            <button id="file_remove_btn" type="button" class="secondary">Remove file</button>
+          </div>
+          <div id="file_tabs"></div>
+        </div>
       </div>
 
       <div class="field">

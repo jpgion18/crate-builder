@@ -53,7 +53,7 @@ def parse_input_text(text: str) -> list[InputTrack]:
     lines = [line for line in text.splitlines() if line.strip()]
     if _looks_like_csv(lines):
         return _parse_csv(text)
-    return _parse_plain_text(lines)
+    return parse_plain_lines(lines)
 
 
 def _looks_like_csv(lines: list[str]) -> bool:
@@ -93,7 +93,7 @@ def _parse_csv(text: str) -> list[InputTrack]:
     return results
 
 
-def _parse_plain_text(lines: list[str]) -> list[InputTrack]:
+def parse_plain_lines(lines: list[str]) -> list[InputTrack]:
     results = []
     for original in lines:
         original = original.strip()

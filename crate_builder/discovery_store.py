@@ -40,7 +40,9 @@ def list_entries(store_path: str = STORE_PATH) -> list[dict]:
 
 
 def add_entries(candidates: list[dict], source: str, store_path: str = STORE_PATH) -> dict:
-    """candidates: list of {"artist": .., "title": .., "raw": ..}.
+    """candidates: list of {"artist": .., "title": .., "raw": ..}. A candidate
+    with its own "source" (e.g. the spreadsheet tab it came from) keeps it;
+    the rest get `source`.
 
     Skips anything that normalizes to the same artist+title as an entry
     already in the log, so pasting overlapping tracklists over time doesn't
@@ -65,7 +67,7 @@ def add_entries(candidates: list[dict], source: str, store_path: str = STORE_PAT
             "artist": artist,
             "title": title,
             "raw": c.get("raw", ""),
-            "source": source,
+            "source": c.get("source") or source,
             "date_added": now,
             "status": "new",
         }

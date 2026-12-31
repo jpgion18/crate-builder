@@ -66,16 +66,112 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+// ---- Uploaded file (an Excel workbook can have many tabs) ----
+
+let uploadedFile = null; // { filename, tabs: [{ name, hidden, tracks, checked }] }
+
+function clearUploadedFile() {
+  uploadedFile = null;
+  $("tracklist_file").value = "";
+  $("file_panel").classList.add("hidden");
+  $("input_text").disabled = false;
+}
+
+function renderFileTabs() {
+  $("file_name").textContent = uploadedFile.filename;
+  const el = $("file_tabs");
+  el.innerHTML = "";
+  uploadedFile.tabs.forEach((tab) => {
+    const label = document.createElement("label");
+    label.className = "file-tab";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = tab.checked;
+    checkbox.disabled = tab.tracks.length === 0;
+    checkbox.addEventListener("change", () => (tab.checked = checkbox.checked));
+    const count = tab.tracks.length ? `${tab.tracks.length} song${tab.tracks.length === 1 ? "" : "s"}` : "no songs found";
+    const countEl = document.createElement("span");
+    countEl.className = "track-count";
+    countEl.textContent = tab.hidden ? `${count}, hidden in the file` : count;
+    label.append(checkbox, ` ${tab.name} `, countEl);
+    el.appendChild(label);
+  });
+  $("file_panel").classList.remove("hidden");
+}
+
+function setAllFileTabs(checked) {
+  uploadedFile.tabs.forEach((tab) => (tab.checked = checked && tab.tracks.length > 0));
+  renderFileTabs();
+}
+
+// Songs on the ticked tabs. A song on several tabs is listed once, with every
+// tab it's on.
+function selectedFileTracks() {
+  const byKey = new Map();
+  uploadedFile.tabs.filter((tab) => tab.checked).forEach((tab) => {
+    tab.tracks.forEach((t) => {
+      const key = JSON.stringify([t.artist.toLowerCase(), t.title.toLowerCase()]);
+      if (!byKey.has(key)) byKey.set(key, { ...t, tabs: [] });
+      const tabs = byKey.get(key).tabs;
+      if (!tabs.includes(tab.name)) tabs.push(tab.name);
+    });
+  });
+  return [...byKey.values()];
+}
+
+$("tracklist_file").addEventListener("change", async () => {
+  const file = $("tracklist_file").files[0];
+  if (!file) return;
+  setStatus($("file_status"), "Reading...");
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await fetch("/api/discover/upload", { method: "POST", body: form });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Couldn't read that file");
+    uploadedFile = data;
+    // Hidden tabs start unticked: they're usually lookup lists or old notes.
+    uploadedFile.tabs.forEach((tab) => (tab.checked = tab.tracks.length > 0 && !tab.hidden));
+    $("input_text").disabled = true;
+    renderFileTabs();
+    setStatus($("file_status"), `Read ${data.tabs.length} tab${data.tabs.length === 1 ? "" : "s"}.`);
+  } catch (err) {
+    clearUploadedFile();
+    setStatus($("file_status"), err.message, true);
+  }
+});
+
+$("file_all_btn").addEventListener("click", () => setAllFileTabs(true));
+$("file_none_btn").addEventListener("click", () => setAllFileTabs(false));
+$("file_remove_btn").addEventListener("click", () => {
+  clearUploadedFile();
+  setStatus($("file_status"), "");
+});
+
 $("preview_btn").addEventListener("click", async () => {
   const library_dir = $("library_dir").value.trim();
   const input_text = $("input_text").value;
   const threshold = Number(thresholdInput.value);
 
+  const tracks = uploadedFile ? selectedFileTracks() : null;
+  if (tracks && tracks.length === 0) {
+    setStatus($("preview_status"), "Tick at least one tab first.", true);
+    return;
+  }
+  const fileName = uploadedFile ? uploadedFile.filename.replace(/\.[^.]+$/, "") : "";
+  const manyTabs = uploadedFile && uploadedFile.tabs.length > 1;
+
   setStatus($("preview_status"), "Checking against your library...");
   $("add_status").textContent = "";
   try {
-    const data = await postJSON("/api/discover/preview", { library_dir, input_text, threshold });
+    const data = await postJSON("/api/discover/preview", { library_dir, input_text, tracks, threshold });
     lastCandidates = data.candidates;
+    if (tracks) {
+      lastCandidates.forEach((c, i) => {
+        c.fileName = fileName;
+        c.tabNames = manyTabs ? tracks[i].tabs.join(", ") : "";
+      });
+    }
     renderCandidates();
     const newCount = lastCandidates.filter((c) => !c.in_library && !c.already_logged).length;
     setStatus($("preview_status"), `${newCount} new (not in library, not already logged) of ${lastCandidates.length} parsed.`);
@@ -108,6 +204,7 @@ function renderCandidates() {
 
     const trackTd = document.createElement("td");
     trackTd.innerHTML = `<span class="track-line">${escapeHtml(c.title || c.raw)}</span><span class="track-sub">${escapeHtml(c.artist)}</span>`;
+    if (c.tabNames) trackTd.innerHTML += `<span class="track-sub">Tab: ${escapeHtml(c.tabNames)}</span>`;
     tr.appendChild(trackTd);
 
     const statusTd = document.createElement("td");
@@ -127,7 +224,10 @@ $("add_btn").addEventListener("click", async () => {
   checkboxes.forEach((cb) => {
     if (cb.checked) {
       const c = lastCandidates[Number(cb.dataset.index)];
-      entries.push({ artist: c.artist, title: c.title, raw: c.raw });
+      const entry = { artist: c.artist, title: c.title, raw: c.raw };
+      // Log which file and tab each song came from.
+      if (c.fileName) entry.source = [source || c.fileName, c.tabNames].filter(Boolean).join(": ");
+      entries.push(entry);
     }
   });
 
@@ -254,9 +354,11 @@ $("build_crate_from_log_btn").addEventListener("click", () => {
 });
 
 $("build_crate_btn").addEventListener("click", () => {
-  const input_text = $("input_text").value.trim();
+  const input_text = uploadedFile
+    ? selectedFileTracks().map((t) => (t.artist ? `${t.artist} - ${t.title}` : t.title)).join("\n")
+    : $("input_text").value.trim();
   if (!input_text) {
-    setStatus($("preview_status"), "Paste a tracklist first.", true);
+    setStatus($("preview_status"), uploadedFile ? "Tick at least one tab first." : "Paste a tracklist or upload a file first.", true);
     return;
   }
   sendToCrateBuilder(input_text);

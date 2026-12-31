@@ -64,6 +64,7 @@ from crate_builder.seratobox import convert as convert_to_rekordbox
 from crate_builder.seratobox import export_playlist
 from crate_builder.seratobox.serato.models import DatabaseTrack
 from crate_builder.seratobox.serato.crates import CrateNode, crate_tree, read_all_crates
+from crate_builder.spreadsheet_reader import SpreadsheetError, read_tracklist_file
 from crate_builder.showfile_auth import ShowfileAuthError, exchange_code, resolved_base_url, start_login
 from crate_builder.showfile_client import ShowfileNotConfigured, ShowfileSyncError, sync_playlist
 from crate_builder.update_checker import check_for_update
@@ -961,6 +962,31 @@ def api_spotify_year_genre_log():
     return _download_redirect(build_year_genre_csv(tracks).encode("utf-8"), "year_genre_breakdown.csv")
 
 
+@app.route("/api/discover/upload", methods=["POST"])
+def api_discover_upload():
+    """Read a tracklist file and return the songs on each of its tabs."""
+    upload = request.files.get("file")
+    if not upload or not upload.filename:
+        return jsonify(error="Choose a file first"), 400
+    try:
+        tabs = read_tracklist_file(upload.filename, upload.read())
+    except SpreadsheetError as exc:
+        return jsonify(error=str(exc)), 400
+    if not any(tab.tracks for tab in tabs):
+        return jsonify(error="Couldn't find any songs in that file"), 400
+    return jsonify(
+        filename=upload.filename,
+        tabs=[
+            {
+                "name": tab.name,
+                "hidden": tab.hidden,
+                "tracks": [{"artist": t.artist, "title": t.title, "raw": t.raw} for t in tab.tracks],
+            }
+            for tab in tabs
+        ],
+    )
+
+
 @app.route("/api/discover/preview", methods=["POST"])
 def api_discover_preview():
     data = request.get_json(force=True)
@@ -970,17 +996,22 @@ def api_discover_preview():
 
     if not library_dir:
         return jsonify(error="library_dir is required"), 400
-    if not input_text.strip():
-        return jsonify(error="Paste a tracklist, chart, or Spotify playlist URL first"), 400
+    # Songs already read from an uploaded file, instead of pasted text.
+    file_tracks = data.get("tracks")
+    if not file_tracks and not input_text.strip():
+        return jsonify(error="Paste a tracklist, chart, or Spotify playlist URL, or upload a file first"), 400
 
     try:
         library_tracks = _get_library(library_dir)
     except NotADirectoryError as exc:
         return jsonify(error=str(exc)), 400
 
-    input_tracks, error = _resolve_input_tracks_safe(input_text)
-    if error:
-        return jsonify(error=error[0]), error[1]
+    if file_tracks:
+        input_tracks = [InputTrack(artist=t["artist"], title=t["title"], raw=t["raw"]) for t in file_tracks]
+    else:
+        input_tracks, error = _resolve_input_tracks_safe(input_text)
+        if error:
+            return jsonify(error=error[0]), error[1]
 
     if not input_tracks:
         return jsonify(error="Couldn't parse any tracks from that input"), 400
